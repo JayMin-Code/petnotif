@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "target_username": "alice",
+  "shared_bot": true,
+  "bot_api": "<BOT_TOKEN_FROM_BOTFATHER>",
+  "user_id": 0
+}

@@ -1,0 +1,7 @@
+{
+  "default": "kiss",
+  "interval": [1800, 3600],
+  "reminders": [{ "gif": "kiss", "message": "Drink some water!" }],
+  "phrases": { "love uuuu": "kiss" },
+  "waiting": []
+}
