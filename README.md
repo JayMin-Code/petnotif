@@ -55,6 +55,21 @@ Replace `alice` with a recipient's `target_username`, or use `all` to broadcast 
 
 ---
 
+## To-Do List
+- setup.bat apparently isn't working, probably because of user having python but not py. (Top Priority)
+- code cleanup (mostly upstream features that lost their usage after modification that I haven't deleted yet due to fear of possibly breaking a call from another file)
+- ai that reviewed this repo some issues listed issues
+
+[ For big ones, a fresh install on a shared bot replays old commands. With no bot_state.json, the app processes every matching update Telegram still holds (up to the last 100), including old /say, /add and GIF uploads. One fix is to skip messages dated before the first launch, if you don't want queued ones delivered. main.py carries a lot of unreachable code. The menu only offers Builder and Exit, so nothing calls toggle_play_mode, toggle_quiet_mode, open_settings or animate_tail. RemindersDialog also still uses the old interval format and would break if opened. Play Mode only turns on if someone hand-edits config.json, yet its 60 Hz timer always runs. Either add the menu items back or delete the leftovers. This is the biggest cleanup, and AI-assisted edits often leave this kind of debris. save_config can lose data. It writes config.json directly and swallows errors, and load_config silently falls back to defaults on a corrupt file. A crash mid-write could wipe queued messages and reminders. Use the temp file plus os.replace pattern you already have in _save_seen.
+
+For small ones, apply_global calls _copy_global_sprites twice in a row. Pillow is in requirements.txt but never imported. The main.py docstring says MIT, while the project is GPL-3.0. Keep the upstream MIT notice, but make the header clear about which is which.
+
+For features, I'd add /pause and /resume for automated messages, so they can be silenced during a presentation or call. /interval tops out at 24h and has no off switch. ]
+
+so yeah, v1.0.5 coming soon which actually makes the setup bat usable so users can actually use this cause rn they have to fix the setup bat themselves to make it run (it's new years i don't feel like fixing it yet) and probably fix the save_config too.
+
+---
+
 ## Limits & Security
 * **Telegram retention:** Telegram keeps updates for 24 hours; on a shared bot, only the newest 100 updates are visible.
 * **Shared bot trust model:** Every recipient bundle generated from the same bot holds its token and can read messages sent to the others. Bundle credentials are obfuscated, not secret—share bundles only with people you trust.
