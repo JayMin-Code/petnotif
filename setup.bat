@@ -4,19 +4,18 @@ cd /d "%~dp0"
 
 title petnotif Setup ^& Builder
 
-where py >nul 2>&1
-if %errorlevel%==0 (
-    set "PY_CMD=py"
-) else (
-    where python >nul 2>&1
-    if %errorlevel%==0 (
-        set "PY_CMD=python"
-    ) else (
-        echo [ERROR] Python 3 is not installed or not in PATH.
-        pause
-        exit /b 1
-    )
-)
+set "PY_CMD="
+py -3 --version >nul 2>&1
+if not errorlevel 1 set "PY_CMD=py -3"
+if defined PY_CMD goto found_python
+python --version >nul 2>&1
+if not errorlevel 1 set "PY_CMD=python"
+if defined PY_CMD goto found_python
+echo [ERROR] Python 3 is not installed or not in PATH.
+echo Install Python 3 from https://www.python.org/downloads/ and check "Add Python to PATH".
+pause
+exit /b 1
+:found_python
 
 if exist "venv\Scripts\python.exe" goto check_exe
 echo [1/3] Creating virtual environment...

@@ -58,8 +58,12 @@ def get_me(bot_api, **callbacks):
     return call(bot_api, "getMe", **callbacks)
 
 
-def get_updates(bot_api, offset=None, timeout=30, **callbacks):
-    params = {"timeout": timeout, "allowed_updates": json.dumps(["message"])}
+def get_updates(bot_api, offset=None, timeout=30, limit=100, **callbacks):
+    params = {
+        "timeout": timeout,
+        "limit": max(1, min(100, int(limit))),
+        "allowed_updates": json.dumps(["message"]),
+    }
     if offset is not None:
         params["offset"] = offset
     return call(bot_api, "getUpdates", params, timeout=timeout + 10, **callbacks)
@@ -69,8 +73,6 @@ def send_message(bot_api, chat_id, text, **callbacks):
     return call(bot_api, "sendMessage", {"chat_id": chat_id, "text": text[:4096]}, **callbacks)
 
 
-def send_test(bot_api, user_id, **callbacks):
-    return send_message(bot_api, validate_user_id(user_id), "petnotif test message", **callbacks)
 
 
 def discover_user_ids(bot_api, **callbacks) -> dict:

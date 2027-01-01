@@ -133,19 +133,7 @@ class PlayModeEngine:
         self.jump_cooldown_ms: int = 0
         self.landing_ms: int = 0
 
-    def update_pet_size(self, pet_size: int, ground_offset_in_sprite: int) -> None:
-        self.pet_size = pet_size
-        self.ground_offset_in_sprite = ground_offset_in_sprite
-        scale_f = pet_size / 200.0
-        self.body_half_w = 48.0 * scale_f
-        self.normal_reach = 135.0 * scale_f
-        self.max_jump_reach = 360.0 * scale_f
-        self.catch_enter_dx = 44.0 * scale_f
-        self.catch_exit_dx = 60.0 * scale_f
-        self.run_enter_dx = 215.0 * scale_f
-        self.run_exit_dx = 160.0 * scale_f
-        self.jump_trigger_dx = 155.0 * scale_f
-        self.boundary_margin = self.body_half_w + 6.0
+
 
     def set_window_top_left(self, wx: float, wy: float) -> None:
         self.x = wx + self.pet_size / 2.0

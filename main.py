@@ -13,6 +13,7 @@ License: MIT License
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import random
@@ -36,18 +37,10 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication,
-    QDialog,
-    QHBoxLayout,
-    QHeaderView,
     QLabel,
-    QLineEdit,
     QMenu,
     QMessageBox,
-    QPushButton,
-    QSpinBox,
     QSystemTrayIcon,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -58,6 +51,8 @@ from bot import Bot
 from pet_engine import PlayModeEngine, ScreenBounds, find_screen_index
 from security import SettingsError, configure_logging, load_settings
 from version import __version__
+
+log = logging.getLogger("petnotif")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else BASE_DIR
@@ -151,106 +146,6 @@ class SpeechBubble(QWidget):
         final_path = path.united(pointer_path)
         painter.drawPath(final_path)
 
-
-class RemindersDialog(QDialog):
-    """Modal table editor for adding, testing, deleting, and saving reminders."""
-
-    def __init__(self, parent: DesktopPet) -> None:
-        super().__init__(parent)
-        self.parent_app = parent
-        self.setWindowTitle("Manage Reminders")
-        self.resize(500, 300)
-
-        layout = QVBoxLayout(self)
-
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Interval (mins)", "Message", "Test"])
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.table.setColumnWidth(2, 60)
-        layout.addWidget(self.table)
-
-        for reminder in self.parent_app.config.get("reminders", []):
-            self.add_row(reminder["interval"], reminder["message"])
-
-        form_layout = QHBoxLayout()
-        self.spin_interval = QSpinBox()
-        self.spin_interval.setRange(1, 10000)
-        self.spin_interval.setValue(60)
-        form_layout.addWidget(QLabel("Mins:"))
-        form_layout.addWidget(self.spin_interval)
-
-        self.edit_message = QLineEdit()
-        self.edit_message.setPlaceholderText("Reminder message...")
-        form_layout.addWidget(self.edit_message)
-
-        btn_add = QPushButton("Add")
-        btn_add.clicked.connect(self.on_add)
-        form_layout.addWidget(btn_add)
-        layout.addLayout(form_layout)
-
-        action_layout = QHBoxLayout()
-        btn_delete = QPushButton("Delete Selected")
-        btn_delete.clicked.connect(self.on_delete)
-        action_layout.addWidget(btn_delete)
-
-        btn_save = QPushButton("Save & Apply")
-        btn_save.clicked.connect(self.on_save)
-        action_layout.addWidget(btn_save)
-        layout.addLayout(action_layout)
-
-    def add_row(self, interval: int, message: str) -> None:
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-
-        item_interval = QTableWidgetItem(str(interval))
-        item_message = QTableWidgetItem(message)
-
-        self.table.setItem(row, 0, item_interval)
-        self.table.setItem(row, 1, item_message)
-
-        btn_test = QPushButton("Test")
-        btn_test.clicked.connect(lambda _, item=item_message: self.parent_app.show_message(item.text()))
-        self.table.setCellWidget(row, 2, btn_test)
-
-    def on_add(self) -> None:
-        msg = self.edit_message.text().strip()
-        if not msg:
-            QMessageBox.warning(self, "Error", "Message cannot be empty!")
-            return
-        self.add_row(self.spin_interval.value(), msg)
-        self.edit_message.clear()
-
-    def on_delete(self) -> None:
-        rows = {item.row() for item in self.table.selectedItems()}
-        for row in sorted(rows, reverse=True):
-            self.table.removeRow(row)
-
-    def on_save(self) -> None:
-        reminders = []
-        for i in range(self.table.rowCount()):
-            interval_item = self.table.item(i, 0)
-            message_item = self.table.item(i, 1)
-            raw_interval = interval_item.text().strip() if interval_item else ""
-            msg = message_item.text().strip() if message_item else ""
-            try:
-                interval = int(raw_interval)
-            except ValueError:
-                QMessageBox.warning(self, "Invalid Interval", f"Row {i + 1}: '{raw_interval}' is not a valid integer.")
-                return
-            if interval < 1:
-                QMessageBox.warning(self, "Invalid Interval", f"Row {i + 1}: interval must be at least 1 minute.")
-                return
-            if not msg:
-                QMessageBox.warning(self, "Invalid Message", f"Row {i + 1}: message cannot be empty.")
-                return
-            reminders.append({"interval": interval, "message": msg})
-
-        self.parent_app.config["reminders"] = reminders
-        self.parent_app.save_config()
-        self.parent_app.reload_settings()
-        self.accept()
-
-
 class SpriteBank:
     """Loads Play Mode pixel-art sprite sheets and caches right/left 200x200 pixmaps."""
 
@@ -280,11 +175,7 @@ class SpriteBank:
             self.frames_right.clear()
             self.frames_left.clear()
 
-    def set_target_size(self, target_size: int) -> None:
-        if target_size == self.target_size and self.frames_right:
-            return
-        self.target_size = target_size
-        self._rebuild_scaled_cache()
+
 
     def _rebuild_scaled_cache(self) -> None:
         self.frames_right.clear()
@@ -344,7 +235,6 @@ class DesktopPet(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.active_timers: List[QTimer] = []
         self.load_config()
 
         self.pet_size = self.PET_SIZE
@@ -365,8 +255,6 @@ class DesktopPet(QWidget):
         self.builder = None
         self.leaving = False
         self.showing_reminder = False
-        self.is_dismissed = False
-        self.is_tail_up = False
         self.is_legacy_dragging = False
         self.drag_offset = QPoint()
 
@@ -394,7 +282,6 @@ class DesktopPet(QWidget):
             return fallback if pixmap is None else pixmap
         self.has_legacy_assets = True
         self.old_sitting_pixmap = pick("sitting.png", placeholder_pixmap())
-        self.old_tail_wiggle_pixmap = pick("wiggle.png", self.old_sitting_pixmap)
         self.old_hanging_pixmap = pick("hanging.png", self.old_sitting_pixmap)
 
     def _is_using_old_reminder_char(self) -> bool:
@@ -426,11 +313,20 @@ class DesktopPet(QWidget):
         self.config["play_mode"] = self.play_mode
         self.config["quiet_mode"] = self.quiet_mode
         self.config.pop("pet_size", None)
+        temp_path = CONFIG_PATH + ".tmp"
         try:
-            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            with open(temp_path, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, CONFIG_PATH)
         except Exception:
-            pass
+            log.exception("Could not save config")
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+            except OSError:
+                pass
 
     def _get_screens(self) -> List[ScreenBounds]:
         qt_screens = QGuiApplication.screens()
@@ -515,33 +411,19 @@ class DesktopPet(QWidget):
         menu.exec(event.globalPos())
 
     def init_timers(self) -> None:
-        for t in self.active_timers:
-            t.stop()
-            t.deleteLater()
-        self.active_timers.clear()
-
         self.random_timer = QTimer(self)
         self.random_timer.setSingleShot(True)
         self.random_timer.timeout.connect(self.random_visit)
         self.schedule()
 
-        if not hasattr(self, "hide_timer"):
-            self.hide_timer = QTimer(self)
-            self.hide_timer.timeout.connect(self.hide_pet)
-            self.hide_timer.setSingleShot(True)
-
-        if not hasattr(self, "elapsed_timer"):
-            self.elapsed_timer = QElapsedTimer()
-            self.elapsed_timer.start()
-
-        if not hasattr(self, "tick_timer"):
-            self.tick_timer = QTimer(self)
-            self.tick_timer.timeout.connect(self._on_tick)
-            self.tick_timer.start(16)
-
-    def reload_settings(self) -> None:
-        self.init_timers()
-        self.build_tray_menu()
+        if self.play_mode:
+            if not hasattr(self, "elapsed_timer"):
+                self.elapsed_timer = QElapsedTimer()
+                self.elapsed_timer.start()
+            if not hasattr(self, "tick_timer"):
+                self.tick_timer = QTimer(self)
+                self.tick_timer.timeout.connect(self._on_tick)
+                self.tick_timer.start(16)
 
     def _place_play_mode_on_primary_or_current(self) -> None:
         screens = self._get_screens()
@@ -569,66 +451,10 @@ class DesktopPet(QWidget):
             self._sync_legacy_geometry()
             if self.has_legacy_assets:
                 self.cat_label.setPixmap(self.old_sitting_pixmap)
-                self.is_tail_up = False
             if self.quiet_mode and not self.showing_reminder:
                 self.hide()
             else:
                 self.show()
-
-    def toggle_play_mode(self, enabled: bool) -> None:
-        self.play_mode = bool(enabled)
-        if self.play_mode:
-            self.quiet_mode = False
-            self.showing_reminder = False
-            self.is_dismissed = False
-            self.message_label.hide()
-            self.hide_timer.stop()
-            self._place_play_mode_on_primary_or_current()
-            self.anim_state = "idle_blink"
-            self.anim_frame_idx = 0
-            self.anim_accum_ms = 0
-        else:
-            if not self.showing_reminder and self.quiet_mode:
-                self.hide()
-        self.save_config()
-        self.build_tray_menu()
-        self._apply_mode_visibility(initial=False)
-
-    def toggle_quiet_mode(self, enabled: bool) -> None:
-        self.quiet_mode = bool(enabled)
-        if self.quiet_mode:
-            self.play_mode = False
-        self.save_config()
-        self.build_tray_menu()
-        self._apply_mode_visibility(initial=False)
-
-    def bring_pet_to_cursor_screen(self) -> None:
-        if not self.play_mode:
-            return
-        screens = self._get_screens()
-        cursor_pos = QCursor.pos()
-        scr_idx = find_screen_index(cursor_pos.x(), cursor_pos.y(), screens)
-        scr = screens[scr_idx]
-        self.engine.current_screen_idx = scr_idx
-        self.engine.x = min(
-            max(float(cursor_pos.x()), scr.avail_x + self.engine.body_half_w),
-            scr.avail_right - self.engine.body_half_w,
-        )
-        self.engine.y = scr.ground_y
-        self.engine.vx = 0.0
-        self.engine.vy = 0.0
-        self.engine.grounded = True
-        self.engine.reset_cycle()
-        self.showing_reminder = False
-        self.message_label.hide()
-        self.show()
-        self.last_window_pos = None
-        self._sync_play_geometry()
-        self._render_play_frame()
-
-    def open_settings(self) -> None:
-        dialog = RemindersDialog(self)
-        dialog.exec()
 
     def show_message(self, message: dict, from_you: bool = False) -> None:
         self.current = (message, from_you)
@@ -740,7 +566,6 @@ class DesktopPet(QWidget):
         self.showing_reminder = False
         self.message_label.hide()
         if self.play_mode:
-            self.is_dismissed = False
             self.last_window_pos = None
             self._sync_play_geometry()
             self._render_play_frame()
@@ -810,23 +635,6 @@ class DesktopPet(QWidget):
         pix = self.sprites.get_frame(state, idx, self.engine.facing)
         self.cat_label.setPixmap(self.old_sitting_pixmap if pix is None else pix)
 
-    def animate_tail(self) -> None:
-        """Original 500ms tail wiggle for the old reminder character."""
-        if not self._is_using_old_reminder_char():
-            return
-        if self.is_legacy_dragging or self.is_dismissed:
-            return
-        if not self.isVisible():
-            return
-        if not self.has_legacy_assets:
-            return
-
-        if self.is_tail_up:
-            self.cat_label.setPixmap(self.old_sitting_pixmap)
-        else:
-            self.cat_label.setPixmap(self.old_tail_wiggle_pixmap)
-        self.is_tail_up = not self.is_tail_up
-
     def _on_tick(self) -> None:
         dt_ms = int(self.elapsed_timer.restart())
         if dt_ms <= 0:
@@ -890,7 +698,6 @@ class DesktopPet(QWidget):
                 self.is_legacy_dragging = False
                 if self.has_legacy_assets:
                     self.cat_label.setPixmap(self.old_sitting_pixmap)
-                    self.is_tail_up = False
                 if not self.play_mode:
                     self.reminder_x = self.x() + (self.cat_label.x() - 50)
                     self.reminder_y = self.y() + (self.cat_label.y() - 100)

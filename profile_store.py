@@ -176,7 +176,6 @@ class ProfileStore:
                 entry["automations"] = rules.merge(entry["automations"], self.state["global"], mode)
                 self._copy_global_gifs(name, replace=mode == "override")
                 self._copy_global_sprites(name, replace=mode == "override")
-                self._copy_global_sprites(name, replace=mode == "override")
                 report[name] = "merged" if mode == "merge" else "overridden"
             if on_status:
                 on_status(f"{name}: {report[name]}")

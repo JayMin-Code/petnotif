@@ -29,3 +29,29 @@ def route_caption(caption: str, target_username, shared_bot: bool):
     if len(parts) == 2 and _is_me(parts[0], target_username):
         return parts[1]
     return None if shared_bot else caption.strip()
+
+
+def _is_explicitly_only_me(token: str, target_username) -> bool:
+    token = token.lstrip("@").casefold()
+    return bool(target_username) and token != BROADCAST and token == target_username.casefold()
+
+
+def is_exclusive_target(text: str, target_username) -> bool:
+    """True only if text explicitly targets target_username alone (never @all)."""
+    if not target_username:
+        return False
+    text = text.strip()
+    if text.startswith("/"):
+        _, rest = (text.split(maxsplit=1) + [""])[:2]
+        address = rest.split(maxsplit=1)[0] if rest else ""
+        return bool(address) and _is_explicitly_only_me(address, target_username)
+    if text.startswith("@"):
+        address, remainder = (text.split(maxsplit=1) + [""])[:2]
+        return bool(remainder) and _is_explicitly_only_me(address, target_username)
+    return False
+
+
+def is_exclusive_caption(caption: str, target_username) -> bool:
+    """True only if a document caption explicitly targets target_username alone."""
+    parts = caption.strip().split(maxsplit=1)
+    return len(parts) == 2 and _is_explicitly_only_me(parts[0], target_username)
